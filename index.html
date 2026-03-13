@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>IDR API Test UI</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body { font-family: system-ui, sans-serif; margin:1.5rem; background:#111; color:#f5f5f5;}
+    h1,h2 { color:#ff7a24; }
+    input, textarea, button, select { margin:0.25rem 0; padding:0.4rem 0.5rem; }
+    section { margin-bottom:1.5rem; padding:1rem; border:1px solid #444; border-radius:8px; background:#1b1b1b;}
+    label { display:block; font-size:0.85rem; margin-top:0.25rem;}
+    .row { display:flex; gap:2rem; flex-wrap:wrap;}
+    .msg { margin-top:0.5rem; font-size:0.85rem;}
+    pre { background:#000; padding:0.5rem; border-radius:6px; max-height:200px; overflow:auto;}
+  </style>
+</head>
+<body>
+  <h1>IDR Task API – Test UI</h1>
+
+  <div class="row">
+    <section>
+      <h2>Register</h2>
+      <label>Email <input id="regEmail" type="email" /></label>
+      <label>Password <input id="regPassword" type="password" /></label>
+      <label>Role
+        <select id="regRole">
+          <option value="user">user</option>
+          <option value="admin">admin</option>
+        </select>
+      </label>
+      <button onclick="register()">Register</button>
+      <div class="msg" id="regMsg"></div>
+    </section>
+
+    <section>
+      <h2>Login</h2>
+      <label>Email <input id="loginEmail" type="email" /></label>
+      <label>Password <input id="loginPassword" type="password" /></label>
+      <button onclick="login()">Login</button>
+      <div class="msg" id="loginMsg"></div>
+      <p>Current token (truncated): <span id="tokenPreview"></span></p>
+    </section>
+  </div>
+
+  <section>
+    <h2>Tasks (Protected)</h2>
+    <button onclick="loadTasks()">Load my tasks</button>
+    <button onclick="loadAllTasks()">Admin – load all tasks</button>
+    <div class="msg" id="taskMsg"></div>
+
+    <h3>Create task</h3>
+    <label>Title <input id="taskTitle" /></label>
+    <label>Description <textarea id="taskDesc"></textarea></label>
+    <button onclick="createTask()">Create</button>
+
+    <h3>Tasks JSON</h3>
+    <pre id="tasksJson"></pre>
+  </section>
+
+<script>
+  const API_BASE = "/api/v1";
+  let accessToken = null;
+
+  function setMessage(id, text, isError=false) {
+    const el = document.getElementById(id);
+    el.textContent = text;
+    el.style.color = isError ? "#ff6b6b" : "#8bc34a";
+  }
+
+  function authHeaders() {
+    return accessToken ? { "Authorization": "Bearer " + accessToken } : {};
+  }
+
+  async function register() {
+    const email = document.getElementById("regEmail").value.trim();
+    const password = document.getElementById("regPassword").value;
+    const role = document.getElementById("regRole").value;
+
+    try {
+      const res = await fetch(`${API_BASE}/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, role })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Register failed");
+      setMessage("regMsg", "Registered: " + data.user.email);
+    } catch (err) {
+      setMessage("regMsg", err.message, true);
+    }
+  }
+
+  async function login() {
+    const email = document.getElementById("loginEmail").value.trim();
+    const password = document.getElementById("loginPassword").value;
+
+    try {
+      const res = await fetch(`${API_BASE}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Login failed");
+      accessToken = data.accessToken;
+      setMessage("loginMsg", "Logged in as " + data.user.email + " (" + data.user.role + ")");
+      document.getElementById("tokenPreview").textContent = accessToken.slice(0, 20) + "...";
+    } catch (err) {
+      setMessage("loginMsg", err.message, true);
+    }
+  }
+
+  async function loadTasks() {
+    try {
+      const res = await fetch(`${API_BASE}/tasks`, {
+        headers: { ...authHeaders() }
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Failed to load tasks");
+      document.getElementById("tasksJson").textContent = JSON.stringify(data, null, 2);
+      setMessage("taskMsg", "Loaded tasks");
+    } catch (err) {
+      setMessage("taskMsg", err.message, true);
+    }
+  }
+
+  async function loadAllTasks() {
+    try {
+      const res = await fetch(`${API_BASE}/tasks/admin/all`, {
+        headers: { ...authHeaders() }
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Failed to load admin tasks");
+      document.getElementById("tasksJson").textContent = JSON.stringify(data, null, 2);
+      setMessage("taskMsg", "Loaded admin tasks");
+    } catch (err) {
+      setMessage("taskMsg", err.message, true);
+    }
+  }
+
+  async function createTask() {
+    const title = document.getElementById("taskTitle").value.trim();
+    const description = document.getElementById("taskDesc").value.trim();
+
+    try {
+      const res = await fetch(`${API_BASE}/tasks`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ title, description })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Failed to create task");
+      setMessage("taskMsg", "Created task: " + data.title);
+      loadTasks();
+    } catch (err) {
+      setMessage("taskMsg", err.message, true);
+    }
+  }
+</script>
+</body>
+</html>
